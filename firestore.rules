@@ -6,7 +6,7 @@ service cloud.firestore {
     function isOrganiser() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['dkutova@provectus.com'];
+        && request.auth.token.email in ['dkutova@provectus.com', 'yvolodina@provectus.com', 'spushkarev@provectus.com'];
     }
 
     function isAuthor() {
