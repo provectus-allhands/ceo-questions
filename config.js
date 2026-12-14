@@ -1,10 +1,10 @@
 // Paste your Firebase web app config here (Firebase console → Project settings → Your apps → Web app → SDK setup and configuration → Config).
 // These values are not secret: the security rules in firestore.rules decide who can read and write.
 export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyD_ER3NLla8VMFZ10JkKgqzFupk6iqgaKw",
+  authDomain: "proj-questionnaire.firebaseapp.com",
+  projectId: "proj-questionnaire",
+  appId: "1:900452760349:web:cfd67afb132636aca0fff4"
 };
 
 // Topics shown in the form. Keep this list in sync with the one in firestore.rules.
