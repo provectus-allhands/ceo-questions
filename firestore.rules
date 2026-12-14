@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Organisers who can read every question on admin.html.
+    function isOrganiser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['dkutova@provectus.com'];
+    }
+
+    function isAuthor() {
+      return request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    match /questions/{id} {
+      // Each visitor (an invisible anonymous session, no sign-in) sees and removes only their own questions.
+      allow read, delete: if isOrganiser() || isAuthor();
+      allow update: if false;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'topic', 'text', 'name', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.topic in [
+             'Strategy and growth', 'Clients and projects', 'Team and culture',
+             'Career and development', 'Benefits and policies', 'Something else'
+           ]
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

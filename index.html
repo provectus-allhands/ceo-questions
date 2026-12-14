@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Questions to CEO</title>
+<meta name="description" content="Send your questions to the CEO by 16 December. Answers at All-Hands on 17 December.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="strip">Internal · All-Hands · 17 December 2026</div>
+<main class="wrap">
+  <header class="head">
+    <p class="eye">All-Hands · 17 December 2026</p>
+    <h1>Ask the CEO your question before All&#8209;Hands</h1>
+    <p class="lede">Send your questions by the end of the day on 16 December. The CEO answers them live at All-Hands on 17 December. Ask about anything: strategy, clients, the team, how we work.</p>
+  </header>
+  <div class="grid">
+    <div class="card">
+      <form id="qform" novalidate>
+        <div>
+          <label for="topic">Topic</label>
+          <select id="topic"></select>
+        </div>
+        <div>
+          <div class="row"><label for="question">Your question</label><span class="count mono" id="count">0 / 1000</span></div>
+          <textarea id="question" maxlength="1000" placeholder="What would you like the CEO to answer?" required></textarea>
+          <p class="err" id="qerr" hidden>Write your question before sending it.</p>
+        </div>
+        <div>
+          <label for="name">Your name <span style="font-weight:400;color:var(--ink3)">(optional)</span></label>
+          <input id="name" maxlength="80" autocomplete="name" placeholder="Leave blank to ask anonymously">
+          <p class="help">No sign-in needed. Leave your name blank and your question is anonymous: the organisers see only the topic, the question and the time it was sent.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit" id="send" disabled>Send question</button>
+          <p class="note" id="status" aria-live="polite">Connecting…</p>
+        </div>
+      </form>
+    </div>
+    <aside class="side">
+      <p class="eye">Questions close</p>
+      <p class="big">16 December</p>
+      <p class="mono">End of day · All-Hands on 17 December</p>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Send your questions</b><span>As many as you like, one per form.</span></div></li>
+        <li><span class="n">2</span><div><b>The CEO reads them</b><span>Every question reaches the CEO before the meeting.</span></div></li>
+        <li><span class="n">3</span><div><b>Answers at All-Hands</b><span>The CEO answers them live on 17 December.</span></div></li>
+      </ol>
+    </aside>
+  </div>
+
+  <section class="block" id="mine" hidden>
+    <h2>Your questions</h2>
+    <p class="note">Only you and the organisers see this list, on this browser. You can remove a question until All-Hands.</p>
+    <ul class="qlist" id="mylist"></ul>
+  </section>
+</main>
+<div class="strip">Internal · All-Hands · 17 December 2026</div>
+
+<script type="module">
+import { firebaseConfig, topics, isConfigured } from "./config.js";
+
+const $ = id => document.getElementById(id);
+const form = $('qform'), q = $('question'), nm = $('name'), tp = $('topic'), send = $('send'), status = $('status');
+const fmt = t => t ? t.toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : 'Just now';
+tp.replaceChildren(...topics.map(t => { const o = document.createElement('option'); o.textContent = t; return o; }));
+q.addEventListener('input', () => { $('count').textContent = q.value.length + ' / 1000'; if (q.value.trim()) $('qerr').hidden = true; });
+
+if (!isConfigured) {
+  status.textContent = 'This form isn’t connected to its database yet.';
+} else {
+  start().catch(() => { status.textContent = 'Couldn’t connect. Reload the page to try again.'; });
+}
+
+async function start() {
+  const V = "10.12.2";
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+  const { getAuth, signInAnonymously, onAuthStateChanged } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+  const { getFirestore, collection, addDoc, deleteDoc, doc, query, where, onSnapshot, serverTimestamp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app), db = getFirestore(app);
+  let uid = null, busy = false, unsub = null;
+
+  onAuthStateChanged(auth, user => {
+    if (!user) return;
+    uid = user.uid;
+    send.disabled = false;
+    status.className = 'note'; status.textContent = 'Questions close at the end of the day on 16 December.';
+    if (unsub) unsub();
+    unsub = onSnapshot(query(collection(db, 'questions'), where('uid', '==', uid)), s => {
+      const mine = s.docs.map(d => ({ id: d.id, ...d.data(), at: d.data().createdAt?.toDate() }));
+      renderMine(mine);
+    }, () => {});
+  });
+  await signInAnonymously(auth);
+
+  function renderMine(mine) {
+    $('mine').hidden = mine.length === 0;
+    $('mylist').replaceChildren(...mine.sort((a,b) => (b.at||Infinity) - (a.at||Infinity)).map(item => {
+      const el = document.createElement('li'), box = document.createElement('div');
+      const meta = document.createElement('p'); meta.className = 'qmeta'; meta.textContent = item.topic + ' · ' + fmt(item.at);
+      const t = document.createElement('p'); t.className = 'qtext'; t.textContent = item.text;
+      box.append(meta, t);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = 'Remove';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { await deleteDoc(doc(db, 'questions', item.id)); status.className = 'note'; status.textContent = 'Question removed.'; }
+        catch { b.disabled = false; status.textContent = 'Couldn’t remove that. Try again.'; }
+      });
+      el.append(box, b); return el;
+    }));
+  }
+
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const text = q.value.trim();
+    if (!text) { $('qerr').hidden = false; q.focus(); return; }
+    if (!uid || busy) return;
+    busy = true; send.disabled = true; status.className = 'note'; status.textContent = 'Sending…';
+    try {
+      await addDoc(collection(db, 'questions'), { uid, topic: tp.value, text: text.slice(0, 1000), name: nm.value.trim().slice(0, 80), createdAt: serverTimestamp() });
+      q.value = ''; $('count').textContent = '0 / 1000';
+      status.className = 'ok'; status.textContent = 'Thanks, your question is in. Send another if you have one.';
+    } catch {
+      status.className = 'note'; status.textContent = 'Couldn’t send that. Check your connection and try again.';
+    }
+    busy = false; send.disabled = false;
+  });
+}
+</script>
+</body>
+</html>

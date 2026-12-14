@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>All questions · Organisers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="strip">Organisers only · All-Hands · 17 December 2026</div>
+<main class="wrap">
+  <section class="admin">
+    <p class="eye">Organisers only</p>
+    <h2 id="title">All questions</h2>
+    <p class="note" id="status" style="margin-top:12px">Connecting…</p>
+    <div class="actions" style="margin-top:16px">
+      <button class="btn" type="button" id="signin" hidden>Sign in with Google</button>
+      <button class="link" type="button" id="signout" hidden>Sign out</button>
+    </div>
+    <div id="board" hidden>
+      <div class="toolbar">
+        <div class="chips" id="chips"></div>
+        <button class="btn ghost" type="button" id="csv" hidden>Download CSV</button>
+      </div>
+      <ul class="qlist" id="list"></ul>
+      <p class="empty" id="empty" hidden>No questions yet. They appear here as soon as people send them.</p>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { firebaseConfig, isConfigured } from "./config.js";
+const $ = id => document.getElementById(id);
+const status = $('status');
+const fmt = t => t ? t.toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
+let all = [], filter = 'All';
+
+if (!isConfigured) status.textContent = 'This page isn’t connected to its database yet.';
+else start().catch(() => { status.textContent = 'Couldn’t connect. Reload the page to try again.'; });
+
+async function start() {
+  const V = "10.12.2";
+  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+  const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+  const { getFirestore, collection, onSnapshot, orderBy, query } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app), db = getFirestore(app);
+  let unsub = null;
+
+  $('signin').addEventListener('click', () => signInWithPopup(auth, new GoogleAuthProvider()).catch(() => { status.textContent = 'Sign-in didn’t finish. Try again.'; }));
+  $('signout').addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, user => {
+    if (unsub) { unsub(); unsub = null; }
+    const signedIn = user && !user.isAnonymous;
+    $('signin').hidden = signedIn; $('signout').hidden = !signedIn; $('board').hidden = true;
+    if (!signedIn) { status.textContent = 'Sign in with an organiser’s Google account to see the questions.'; return; }
+    status.textContent = 'Signed in as ' + user.email + '.';
+    unsub = onSnapshot(query(collection(db, 'questions'), orderBy('createdAt', 'asc')), s => {
+      all = s.docs.map(d => ({ ...d.data(), at: d.data().createdAt?.toDate() }));
+      $('board').hidden = false; render();
+    }, () => { status.textContent = user.email + ' isn’t on the organisers’ list. Ask the page owner to add it.'; });
+  });
+}
+
+function render() {
+  const topics = ['All', ...new Set(all.map(i => i.topic))];
+  if (!topics.includes(filter)) filter = 'All';
+  const count = t => t === 'All' ? all.length : all.filter(i => i.topic === t).length;
+  $('chips').replaceChildren(...topics.map(t => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', String(t === filter));
+    b.append(document.createTextNode(t)); const c = document.createElement('span'); c.className = 'c'; c.textContent = count(t); b.append(c);
+    b.addEventListener('click', () => { filter = t; render(); }); return b;
+  }));
+  $('title').textContent = all.length === 1 ? '1 question so far' : all.length + ' questions so far';
+  $('list').replaceChildren(...all.filter(i => filter === 'All' || i.topic === filter).map(i => {
+    const el = document.createElement('li'), box = document.createElement('div');
+    const meta = document.createElement('p'); meta.className = 'qmeta'; meta.textContent = [i.topic, i.name || 'Anonymous', fmt(i.at)].join(' · ');
+    const t = document.createElement('p'); t.className = 'qtext'; t.textContent = i.text;
+    box.append(meta, t); el.append(box); return el;
+  }));
+  $('empty').hidden = all.length > 0;
+  $('csv').hidden = all.length === 0;
+}
+
+$('csv').addEventListener('click', () => {
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = [['Topic','Question','Name','Sent']].concat(all.map(i => [i.topic, i.text, i.name || 'Anonymous', i.at ? i.at.toLocaleString() : '']));
+  const blob = new Blob(['﻿' + rows.map(r => r.map(esc).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'all-hands-questions.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+</script>
+</body>
+</html>
